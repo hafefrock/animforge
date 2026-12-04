@@ -40,12 +40,13 @@ func _test_editor_scene() -> void:
 	var stage: Node = instance.get("stage") as Node
 	var timeline: Node = instance.get("timeline") as Node
 	_check(stage.get("duration") == 12.0, "preview duration must default to 12 seconds")
+	_check(stage.get("example_scene") == false, "editor must start with an empty canvas")
 	_check(timeline.get("track_names").size() == 4, "timeline must expose four editing tracks")
 
 	instance.call("_on_playhead_changed", 5.0)
 	_check(is_equal_approx(float(stage.get("playhead")), 5.0), "scrubbing must move the preview playhead")
 	instance.call("_on_add_keyframe")
-	_check((timeline.get("extra_keys") as Dictionary).has("hero / walk"), "manual keyframe must be stored on the hero track")
+	_check((timeline.get("extra_keys") as Dictionary).has("object / walk"), "manual keyframe must be stored on the object track")
 	instance.call("_on_generate_code")
 	_check(str(instance.get("ai_output").text).contains("extends Node2D"), "AI assistant must produce an editable GDScript draft")
 	instance.call("_on_apply_code")

@@ -30,6 +30,12 @@ var right_panel: Control
 var topbar_mark: Control
 var topbar_crumb: Control
 var topbar_badge: Control
+var workspace_modes: HBoxContainer
+var mobile_tabs: HBoxContainer
+var project_meta: Label
+var aspect_ratio: OptionButton
+var undo_button: Button
+var redo_button: Button
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -49,6 +55,7 @@ func _build_editor() -> void:
 	add_child(root)
 
 	root.add_child(_build_topbar())
+	root.add_child(_build_workspace_bar())
 	editor_body = HBoxContainer.new()
 	editor_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	editor_body.add_theme_constant_override("separation", 0)
@@ -71,6 +78,48 @@ func _build_editor() -> void:
 
 	_update_responsive_mode()
 	resized.connect(_update_responsive_mode)
+
+func _build_workspace_bar() -> Control:
+	var bar := PanelContainer.new()
+	bar.custom_minimum_size.y = 46.0
+	bar.add_theme_stylebox_override("panel", _style(Color("0b1423"), BORDER, 0))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 7)
+	row.add_theme_constant_override("margin_left", 16)
+	row.add_theme_constant_override("margin_right", 16)
+	bar.add_child(row)
+	var title := _small_label("PROJECT  •  Untitled Animation")
+	title.add_theme_color_override("font_color", TEXT)
+	row.add_child(title)
+	project_meta = _small_label("Scene 01  •  12.00s  •  1280×720")
+	row.add_child(project_meta)
+	var spacer := Control.new()
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(spacer)
+	workspace_modes = HBoxContainer.new()
+	workspace_modes.add_theme_constant_override("separation", 4)
+	for mode in ["Edit", "Preview", "Export"]:
+		var mode_button := _button(mode, mode == "Edit")
+		mode_button.custom_minimum_size = Vector2(78.0, 30.0)
+		mode_button.pressed.connect(func() -> void: status_label.text = "Workspace mode: %s" % mode)
+		workspace_modes.add_child(mode_button)
+	row.add_child(workspace_modes)
+	mobile_tabs = HBoxContainer.new()
+	mobile_tabs.visible = false
+	mobile_tabs.add_theme_constant_override("separation", 3)
+	for tab in ["Asset", "Inspector", "Timeline", "AI"]:
+		var tab_button := _button(tab, tab == "Asset")
+		tab_button.custom_minimum_size = Vector2(70.0, 30.0)
+		tab_button.pressed.connect(func() -> void: _show_mobile_panel(tab))
+		mobile_tabs.add_child(tab_button)
+	row.add_child(mobile_tabs)
+	undo_button = _button("Undo", false)
+	undo_button.pressed.connect(func() -> void: status_label.text = "Undo ready • snapshot history is next")
+	row.add_child(undo_button)
+	redo_button = _button("Redo", false)
+	redo_button.pressed.connect(func() -> void: status_label.text = "Redo ready • snapshot history is next")
+	row.add_child(redo_button)
+	return bar
 
 func _build_topbar() -> Control:
 	var bar := PanelContainer.new()
@@ -135,16 +184,28 @@ func _build_asset_panel() -> Control:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 10)
 	margin.add_child(column)
-	column.add_child(_section_title("ASSETS"))
-	column.add_child(_small_label("DRAG TO TIMELINE"))
-	column.add_child(_asset_button("[SPRITE]  robot_sprite_sheet", "Sprite sheet • 4 states", CYAN))
-	column.add_child(_asset_button("[SCENE]  city_night", "Procedural scene • code", PURPLE))
+	column.add_child(_section_title("MEDIA BIN"))
+	column.add_child(_small_label("ASSETS  •  DRAG TO TIMELINE"))
+	column.add_child(_asset_button("[IMG]  robot_sprite_sheet", "Sprite sheet • 4 states", CYAN))
+	column.add_child(_asset_button("[SVG]  city_night_example", "Procedural example • code", PURPLE))
 	column.add_child(_asset_button("[FX]  rain_particles", "Particle layer • GPU", ORANGE))
-	column.add_child(_asset_button("[TEXT]  dialogue_text", "Text layer • live type", TEXT))
+	column.add_child(_asset_button("[TXT]  dialogue_text", "Text layer • live type", TEXT))
 	column.add_child(_divider())
-	column.add_child(_section_title("SCENE"))
-	column.add_child(_asset_button("[CAMERA]  main_camera", "Camera2D • 1280 x 720", CYAN))
-	column.add_child(_asset_button("[AUDIO]  audio_track", "Audio • empty route", MUTED))
+	column.add_child(_section_title("PROJECT LAYERS"))
+	column.add_child(_asset_button("[CAM]  main_camera", "Camera2D • 1280 × 720", CYAN))
+	column.add_child(_asset_button("[AUD]  audio_track", "Audio • empty route", MUTED))
+	column.add_child(_section_title("CANVAS"))
+	aspect_ratio = OptionButton.new()
+	aspect_ratio.add_item("16:9  •  1280 × 720")
+	aspect_ratio.add_item("9:16  •  720 × 1280")
+	aspect_ratio.add_item("1:1  •  1080 × 1080")
+	aspect_ratio.add_item("Custom  •  project size")
+	aspect_ratio.custom_minimum_size.y = 34.0
+	aspect_ratio.item_selected.connect(func(index: int) -> void:
+		project_meta.text = "Scene 01  •  12.00s  •  %s" % aspect_ratio.get_item_text(index).split("  •  ")[1]
+		status_label.text = "Canvas ratio updated • %s" % aspect_ratio.get_item_text(index)
+	)
+	column.add_child(aspect_ratio)
 	var stretch := Control.new()
 	stretch.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	column.add_child(stretch)
@@ -182,7 +243,7 @@ func _build_transport() -> Control:
 	play_button = _button(">>  Play", true)
 	play_button.pressed.connect(_on_play_pressed)
 	row.add_child(play_button)
-	var stop := _button("STOP", false)
+	var stop := _button("Reset", false)
 	stop.tooltip_text = "Reset playhead"
 	stop.pressed.connect(func() -> void:
 		stage.set_playing(false)
@@ -193,6 +254,12 @@ func _build_transport() -> Control:
 	var add_key := _button("+  Add keyframe", false)
 	add_key.pressed.connect(_on_add_keyframe)
 	row.add_child(add_key)
+	var example := _button("Load example", false)
+	example.pressed.connect(func() -> void:
+		stage.set_example_scene(true)
+		status_label.text = "Example scene loaded • replace it with your own layers"
+	)
+	row.add_child(example)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(spacer)
@@ -222,7 +289,7 @@ func _build_right_panel() -> Control:
 	column.add_theme_constant_override("separation", 9)
 	margin.add_child(column)
 	column.add_child(_section_title("INSPECTOR"))
-	selected_label = _small_label("SELECTED  •  hero / walk")
+	selected_label = _small_label("SELECTED  •  object / walk")
 	selected_label.add_theme_color_override("font_color", CYAN)
 	column.add_child(selected_label)
 	column.add_child(_property_row("Position X", "420 px"))
@@ -251,7 +318,7 @@ func _build_right_panel() -> Control:
 	column.add_child(mode)
 	ai_prompt = LineEdit.new()
 	ai_prompt.placeholder_text = "Describe a motion or background..."
-	ai_prompt.text = "Make the hero walk right and zoom camera at 5s"
+	ai_prompt.text = "Move the object right and zoom camera at 5s"
 	ai_prompt.custom_minimum_size.y = 36.0
 	ai_prompt.add_theme_stylebox_override("normal", _style(Color("0b1322"), BORDER, 6))
 	ai_prompt.add_theme_stylebox_override("focus", _style(Color("101d31"), CYAN, 6))
@@ -372,7 +439,7 @@ func _format_time(value: float) -> String:
 	return "%02d:%02d.%02d" % [seconds / 60, seconds % 60, hundredths]
 
 func _on_add_keyframe() -> void:
-	timeline.add_keyframe("hero / walk")
+	timeline.add_keyframe("object / walk")
 	status_label.text = "Keyframe added at %s • manual edit applied" % _format_time(timeline.playhead)
 
 func _on_keyframe_added(track_name: String, value: float) -> void:
@@ -397,7 +464,7 @@ func _generate_code_for(prompt: String) -> String:
 		"extends Node2D",
 		"",
 		"@export var duration := 12.0",
-		"@onready var hero = $Hero",
+		"@onready var object = $Object",
 		"@onready var camera = $Camera2D",
 		"",
 		"func animate_scene() -> void:",
@@ -409,15 +476,15 @@ func _generate_code_for(prompt: String) -> String:
 		lines.append("\tvar tween := create_tween().set_parallel(true)")
 		lines.append("\ttween.tween_property(camera, \"zoom\", Vector2(1.25, 1.25), 1.2).set_delay(5.0)")
 	if lower.contains("walk") or lower.contains("jalan") or lower.contains("gerak"):
-		lines.append("\thero.play(\"walk\")")
-		lines.append("\tcreate_tween().tween_property(hero, \"position:x\", 860.0, 4.0)")
+		lines.append("\tobject.play(\"walk\")")
+		lines.append("\tcreate_tween().tween_property(object, \"position:x\", 860.0, 4.0)")
 	else:
 		lines.append("\t# Add keyframes or property tweens here.")
 	lines.append("\t# Safe to edit manually before applying.")
 	return "\n".join(lines)
 
 func _default_code() -> String:
-	return "# AnimForge local code draft\n# No remote generation or image API is used.\n\nextends Node2D\n\nfunc animate_scene() -> void:\n\t$Hero.play(\"walk\")\n\tcreate_tween().tween_property($Hero, \"position:x\", 860.0, 4.0)\n\t# Add SVG, shader, particle or camera code here."
+	return "# AnimForge local code draft\n# No remote generation or image API is used.\n\nextends Node2D\n\nfunc animate_scene() -> void:\n\t$Object.play(\"walk\")\n\tcreate_tween().tween_property($Object, \"position:x\", 860.0, 4.0)\n\t# Add SVG, shader, particle or camera code here."
 
 func _on_import_pressed() -> void:
 	status_label.text = "Import hook ready • connect Android picker for local media"
@@ -434,6 +501,10 @@ func _update_responsive_mode() -> void:
 	var portrait := size.x < 900.0 or size.y > size.x * 1.05
 	asset_panel.visible = not portrait
 	right_panel.visible = not portrait
+	if mobile_tabs != null:
+		mobile_tabs.visible = portrait
+	if workspace_modes != null:
+		workspace_modes.visible = not portrait
 	if topbar_mark != null:
 		topbar_mark.visible = not portrait
 	if topbar_crumb != null:
@@ -442,3 +513,13 @@ func _update_responsive_mode() -> void:
 		topbar_badge.visible = not portrait
 	if timeline != null:
 		timeline.custom_minimum_size.y = 176.0 if portrait else 208.0
+
+func _show_mobile_panel(tab: String) -> void:
+	asset_panel.visible = tab == "Asset"
+	right_panel.visible = tab == "Inspector" or tab == "AI"
+	if tab == "Timeline":
+		status_label.text = "Timeline dock selected • scrub to edit"
+	elif tab == "AI":
+		status_label.text = "AI code assistant selected • review before Apply"
+	else:
+		status_label.text = "%s panel selected" % tab

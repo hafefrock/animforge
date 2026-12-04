@@ -15,7 +15,7 @@ var duration := 12.0
 var playhead := 2.8
 var dragging := false
 var extra_keys: Dictionary = {}
-var track_names := ["camera", "hero / walk", "background", "dialog"]
+var track_names := ["camera", "object / walk", "background", "dialog"]
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(420.0, 184.0)
@@ -26,7 +26,7 @@ func set_playhead(value: float) -> void:
 	playhead = clampf(value, 0.0, duration)
 	queue_redraw()
 
-func add_keyframe(track_name: String = "hero / walk") -> void:
+func add_keyframe(track_name: String = "object / walk") -> void:
 	if not extra_keys.has(track_name):
 		extra_keys[track_name] = []
 	(extra_keys[track_name] as Array).append(playhead)

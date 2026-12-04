@@ -28,7 +28,7 @@ func _verify() -> void:
 		_check(is_equal_approx(float(stage.get("playhead")), 5.0), "pack scrubbing updates preview")
 		main.call("_on_add_keyframe")
 		var timeline: Node = main.get("timeline") as Node
-		_check((timeline.get("extra_keys") as Dictionary).has("hero / walk"), "pack stores manual keyframes")
+		_check((timeline.get("extra_keys") as Dictionary).has("object / walk"), "pack stores manual keyframes")
 		main.queue_free()
 		await process_frame
 

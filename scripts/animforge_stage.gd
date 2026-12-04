@@ -15,6 +15,7 @@ var duration := 12.0
 var playhead := 2.8
 var playing := false
 var preview_scale := 1.0
+var example_scene := false
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -41,6 +42,10 @@ func toggle_playing() -> bool:
 	playing = not playing
 	return playing
 
+func set_example_scene(value: bool) -> void:
+	example_scene = value
+	queue_redraw()
+
 func _draw() -> void:
 	var bounds := Rect2(Vector2.ZERO, size)
 	draw_rect(bounds, Color("09101c"))
@@ -48,9 +53,24 @@ func _draw() -> void:
 		return
 
 	var stage_rect := Rect2(Vector2(28.0, 42.0), Vector2(maxf(size.x - 56.0, 80.0), maxf(size.y - 82.0, 80.0)))
-	_draw_stage(stage_rect)
+	if example_scene:
+		_draw_stage(stage_rect)
+	else:
+		_draw_empty_stage(stage_rect)
 	_draw_header()
 	_draw_footer(stage_rect)
+
+func _draw_empty_stage(rect: Rect2) -> void:
+	draw_rect(rect, Color("0d1727"))
+	draw_rect(rect, Color(CYAN, 0.45), false, 1.0)
+	var center := rect.get_center()
+	draw_circle(center - Vector2(0, 22), 22.0, Color("162943"))
+	draw_line(center - Vector2(10, 22), center + Vector2(10, -22), CYAN, 2.0)
+	draw_line(center - Vector2(10, 22), center + Vector2(-10, 8), CYAN, 2.0)
+	draw_line(center + Vector2(10, -22), center + Vector2(10, 8), CYAN, 2.0)
+	var font := ThemeDB.fallback_font
+	draw_string(font, center + Vector2(-74, 42), "EMPTY CANVAS", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 14, TEXT)
+	draw_string(font, center + Vector2(-112, 62), "Add an asset or load the example scene", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 11, MUTED)
 
 func _draw_stage(rect: Rect2) -> void:
 	# Procedural gradient bands: a lightweight background that can later become SVG/shader output.
@@ -151,12 +171,12 @@ func _draw_ellipse_shape(center: Vector2, radius: Vector2, color: Color) -> void
 func _draw_header() -> void:
 	var font := ThemeDB.fallback_font
 	draw_string(font, Vector2(30.0, 22.0), "LIVE PREVIEW", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 12, CYAN)
-	draw_string(font, Vector2(138.0, 22.0), "SCENE / CITY_NIGHT", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 12, MUTED)
+	draw_string(font, Vector2(138.0, 22.0), "CANVAS / SCENE_01", HORIZONTAL_ALIGNMENT_LEFT, -1.0, 12, MUTED)
 	var state := "PLAYING" if playing else "READY"
 	draw_string(font, Vector2(size.x - 86.0, 22.0), state, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 11, CYAN if playing else MUTED)
 
 func _draw_footer(rect: Rect2) -> void:
 	var font := ThemeDB.fallback_font
-	var label := "PROCEDURAL BACKGROUND  •  CODE-DRAWN SPRITE  •  CAMERA FRAME"
+	var label := "EXAMPLE SCENE  •  PROCEDURAL LAYERS  •  CAMERA FRAME" if example_scene else "EMPTY CANVAS  •  ADD LAYERS TO BEGIN  •  CAMERA FRAME"
 	draw_string(font, Vector2(rect.position.x, size.y - 13.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 10, MUTED)
 	draw_string(font, Vector2(size.x - 86.0, size.y - 13.0), "%0.2fs" % playhead, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 10, TEXT)
