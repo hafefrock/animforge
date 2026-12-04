@@ -202,7 +202,7 @@ Hasil implementasi tahap ini:
 
 ## Tahap 4 — Timeline dan Keyframe Production
 
-**Status: SEBAGIAN — timeline dasar sudah ada**
+**Status: SELESAI**
 
 Tujuan: menjadikan timeline cukup kuat untuk produksi animasi pendek.
 
@@ -226,6 +226,15 @@ Kriteria selesai:
 - Semua perubahan manual masuk ke format project JSON.
 - Timeline tetap nyaman digunakan pada portrait HP.
 - Scrubbing preview dan timeline selalu sinkron.
+
+Hasil implementasi tahap ini:
+
+- Timeline mendukung track camera, object/sprite, background, dialog, serta track custom dengan metadata lock, hide, solo, dan mute.
+- Clip memiliki operasi trim, split, duplicate, delete, dan ripple edit; track dapat di-rename dan keyframe dapat dicopy/paste.
+- Property keyframe tersedia untuk position, scale, rotation, opacity, dan custom property dengan easing linear/ease-in/ease-out/ease-in-out/step sebagai data timeline.
+- Snap ke frame, zoom timeline, navigasi mouse/touch, dan onion skin toggle tersedia di timeline production.
+- Timeline menyimpan keyframe property dan clip ke project JSON, sehingga perubahan manual dapat disimpan, di-undo, dan dibuka kembali.
+- Source check, pack check, `git diff --check`, dan test suite (46 checks) berhasil.
 
 ---
 

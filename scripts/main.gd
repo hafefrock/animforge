@@ -303,6 +303,18 @@ func _build_transport() -> Control:
 		status_label.text = "Example scene loaded • replace it with your own layers"
 	)
 	row.add_child(example)
+	var snap := _button("Snap", false)
+	snap.pressed.connect(func() -> void:
+		timeline.set_snap(not timeline.snap_enabled, 30)
+		status_label.text = "Frame snapping %s" % ("enabled" if timeline.snap_enabled else "disabled")
+	)
+	row.add_child(snap)
+	var onion := _button("Onion", false)
+	onion.pressed.connect(func() -> void:
+		var enabled := timeline.toggle_onion_skin()
+		status_label.text = "Onion skin %s" % ("enabled" if enabled else "disabled")
+	)
+	row.add_child(onion)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(spacer)
@@ -354,6 +366,13 @@ func _build_right_panel() -> Control:
 		zoom_value.text = "%0.2f×" % value
 	)
 	column.add_child(inspector_zoom)
+	var key_row := HBoxContainer.new()
+	for property in ["position", "scale", "rotation", "opacity"]:
+		var key_button := _button("K " + property, false)
+		key_button.custom_minimum_size = Vector2(62.0, 30.0)
+		key_button.pressed.connect(func() -> void: _on_property_keyframe(property))
+		key_row.add_child(key_button)
+	column.add_child(key_row)
 	column.add_child(_divider())
 	column.add_child(_section_title("AI CODE ASSISTANT"))
 	var mode := _small_label("LOCAL DRAFT  •  NO IMAGE GENERATION")
@@ -534,11 +553,9 @@ func _sync_document_from_editor() -> void:
 	var tracks: Array = project_document["tracks"]
 	for track_variant in tracks:
 		var track: Dictionary = track_variant
-		track["keyframes"] = []
 		var track_name := str(track["name"])
-		if timeline.extra_keys.has(track_name):
-			for key_time in timeline.extra_keys[track_name]:
-				(track["keyframes"] as Array).append({"time": float(key_time), "properties": {}})
+		track["keyframes"] = (timeline.keyframe_data.get(track_name, []) as Array).duplicate(true)
+		track["clips"] = (timeline.clips.get(track_name, []) as Array).duplicate(true)
 
 func _apply_document(document: Dictionary) -> bool:
 	var validation := project_model.validate_document(document)
@@ -551,6 +568,8 @@ func _apply_document(document: Dictionary) -> bool:
 	stage.duration = float(metadata["duration"])
 	timeline.duration = float(metadata["duration"])
 	timeline.extra_keys.clear()
+	timeline.keyframe_data.clear()
+	timeline.clips.clear()
 	for track_variant in project_document["tracks"]:
 		var track: Dictionary = track_variant
 		var restored: Array = []
@@ -559,6 +578,8 @@ func _apply_document(document: Dictionary) -> bool:
 			restored.append(float(keyframe["time"]))
 		if not restored.is_empty():
 			timeline.extra_keys[str(track["name"])] = restored
+		timeline.keyframe_data[str(track["name"])] = (track.get("keyframes", []) as Array).duplicate(true)
+		timeline.clips[str(track["name"])] = (track.get("clips", []) as Array).duplicate(true)
 	timeline.queue_redraw()
 	restoring_snapshot = false
 	return true
@@ -618,6 +639,12 @@ func _on_add_keyframe() -> void:
 	timeline.add_keyframe("object / walk")
 	_record_snapshot()
 	status_label.text = "Keyframe added at %s • manual edit applied" % _format_time(timeline.playhead)
+
+func _on_property_keyframe(property: String) -> void:
+	var value: Variant = {"x": 420.0, "y": 356.0} if property == "position" else (1.0 if property == "scale" else (0.0 if property == "rotation" else 1.0))
+	timeline.add_property_keyframe("object / walk", property, value, "ease-in-out")
+	_record_snapshot()
+	status_label.text = "%s keyframe added at %s" % [property.capitalize(), _format_time(timeline.playhead)]
 
 func _on_keyframe_added(track_name: String, value: float) -> void:
 	selected_label.text = "SELECTED  •  %s  @  %s" % [track_name, _format_time(value)]

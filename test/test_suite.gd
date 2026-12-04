@@ -2,6 +2,7 @@ extends Node
 
 const ProjectType := preload("res://scripts/animforge_project.gd")
 const AssetPipelineType := preload("res://scripts/animforge_asset_pipeline.gd")
+const TimelineType := preload("res://scripts/animforge_timeline.gd")
 
 var _failures := PackedStringArray()
 var _checks := 0
@@ -13,6 +14,7 @@ func _run() -> void:
 	_test_project_identity()
 	_test_project_format()
 	_test_asset_pipeline()
+	_test_timeline_production()
 	await _test_editor_scene()
 	if _failures.is_empty():
 		print("[animforge-tests] PASS: %d checks" % _checks)
@@ -62,6 +64,30 @@ func _test_asset_pipeline() -> void:
 	_check(str(relinked["path"]) == "assets/renamed_sheet.png", "relink must keep asset paths relative")
 	var procedural := pipeline.make_procedural_sheet("grid", 2, 2, 12)
 	_check(str(procedural["license"]).contains("procedural"), "procedural sheet must include license metadata")
+
+func _test_timeline_production() -> void:
+	var timeline: AnimForgeTimeline = TimelineType.new()
+	add_child(timeline)
+	await get_tree().process_frame
+	timeline.set_snap(true, 30)
+	timeline.set_playhead(1.03)
+	_check(is_equal_approx(timeline.playhead, 1.0333333), "timeline must snap to frame boundaries")
+	timeline.add_property_keyframe("object / walk", "opacity", 0.5, "ease-in")
+	_check((timeline.keyframe_data["object / walk"] as Array).size() == 1, "property keyframe must be stored")
+	var clip := timeline.add_clip("object / walk", 1.0, 5.0, "walk")
+	_check(timeline.trim_clip("object / walk", 0, 1.0, 4.0), "clip must be trimmable")
+	_check(timeline.split_clip("object / walk", 0, 2.0), "clip must be splittable")
+	_check((timeline.clips["object / walk"] as Array).size() == 2, "split must create two clips")
+	_check(timeline.duplicate_clip("object / walk", 0), "clip must be duplicable")
+	timeline.set_track_state("object / walk", "locked", true)
+	_check(bool(timeline.track_meta["object / walk"]["locked"]), "track lock state must persist")
+	timeline.copy_keyframes("object / walk")
+	timeline.set_playhead(7.0)
+	timeline.paste_keyframes("background")
+	_check((timeline.keyframe_data["background"] as Array).size() == 1, "keyframes must support copy and paste")
+	_check(timeline.toggle_onion_skin(), "onion skin must toggle on")
+	_check(timeline.rename_track("dialog", "title"), "track must be renameable")
+	timeline.queue_free()
 
 func _test_editor_scene() -> void:
 	var packed: PackedScene = load("res://scenes/main.tscn")
