@@ -166,7 +166,7 @@ Catatan: pemetaan properti animasi yang lebih lengkap dan schema layer khusus ak
 
 ## Tahap 3 — Asset Pipeline 2D
 
-**Status: BELUM DIMULAI**
+**Status: SELESAI**
 
 Tujuan: membuat alur aset 2D yang cocok untuk sprite sheet dan workflow gratis.
 
@@ -188,6 +188,15 @@ Kriteria selesai:
 - Sprite sheet dapat dislice tanpa kode manual.
 - Sprite clip dapat dimasukkan ke timeline dan dipreview.
 - Asset path tetap relatif dan project dapat dipindahkan.
+
+Hasil implementasi tahap ini:
+
+- `scripts/animforge_asset_pipeline.gd` mendukung PNG, JPG/JPEG, WebP, dan SVG dengan metadata nama, source, license note, pivot, anchor, scale, dan filter.
+- File yang dipilih melalui FileDialog disalin ke `user://animforge_assets` dan project menyimpan path relatif `assets/<filename>`.
+- Media bin sekarang dinamis, dapat memilih asset, menampilkan status clip, serta memiliki slicer grid kolom/baris dan FPS.
+- Sprite sheet dapat menghasilkan clip custom dengan region frame dan durasi per frame; relink mengganti nama/path relatif tanpa mengubah asset ID.
+- Generator procedural grid menyediakan sprite sheet code-only dengan metadata lisensi original.
+- Source check, pack check, `git diff --check`, dan test suite (36 checks) berhasil.
 
 ---
 

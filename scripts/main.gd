@@ -3,6 +3,7 @@ extends Control
 const StageType := preload("res://scripts/animforge_stage.gd")
 const TimelineType := preload("res://scripts/animforge_timeline.gd")
 const ProjectType := preload("res://scripts/animforge_project.gd")
+const AssetPipelineType := preload("res://scripts/animforge_asset_pipeline.gd")
 
 const BG := Color("080d17")
 const PANEL := Color("10192a")
@@ -39,6 +40,13 @@ var undo_button: Button
 var redo_button: Button
 var project_model: AnimForgeProject
 var project_document: Dictionary
+var asset_pipeline: AnimForgeAssetPipeline
+var media_bin: VBoxContainer
+var selected_asset_id := ""
+var asset_file_dialog: FileDialog
+var slice_columns: SpinBox
+var slice_rows: SpinBox
+var slice_fps: SpinBox
 var undo_stack: Array = []
 var redo_stack: Array = []
 var restoring_snapshot := false
@@ -48,6 +56,11 @@ func _ready() -> void:
 	set_process(true)
 	project_model = ProjectType.new()
 	project_document = project_model.new_document()
+	asset_pipeline = AssetPipelineType.new()
+	project_document["assets"].append(asset_pipeline.make_procedural_sheet("robot_sprite_sheet", 4, 1, 8))
+	project_document["assets"].append(asset_pipeline.create_asset("city_night.svg", "procedural_scene"))
+	project_document["assets"].append(asset_pipeline.create_asset("rain_particles.tres", "particle"))
+	project_document["assets"].append(asset_pipeline.create_asset("dialogue_text", "text"))
 	_build_editor()
 	_record_snapshot()
 	queue_redraw()
@@ -201,11 +214,26 @@ func _build_asset_panel() -> Control:
 	margin.add_child(column)
 	column.add_child(_section_title("MEDIA BIN"))
 	column.add_child(_small_label("ASSETS  •  DRAG TO TIMELINE"))
-	column.add_child(_asset_button("[IMG]  robot_sprite_sheet", "Sprite sheet • 4 states", CYAN))
-	column.add_child(_asset_button("[SVG]  city_night_example", "Procedural example • code", PURPLE))
-	column.add_child(_asset_button("[FX]  rain_particles", "Particle layer • GPU", ORANGE))
-	column.add_child(_asset_button("[TXT]  dialogue_text", "Text layer • live type", TEXT))
+	media_bin = VBoxContainer.new()
+	media_bin.add_theme_constant_override("separation", 6)
+	column.add_child(media_bin)
+	_refresh_media_bin()
 	column.add_child(_divider())
+	column.add_child(_section_title("SPRITE SHEET SLICER"))
+	var slice_row := HBoxContainer.new()
+	slice_columns = _spin_box(1, 32, 4)
+	slice_rows = _spin_box(1, 32, 1)
+	slice_fps = _spin_box(1, 60, 8)
+	slice_row.add_child(_small_label("C"))
+	slice_row.add_child(slice_columns)
+	slice_row.add_child(_small_label("R"))
+	slice_row.add_child(slice_rows)
+	slice_row.add_child(_small_label("FPS"))
+	slice_row.add_child(slice_fps)
+	column.add_child(slice_row)
+	var slice_button := _button("Slice selected • preview clip", false)
+	slice_button.pressed.connect(_slice_selected_asset)
+	column.add_child(slice_button)
 	column.add_child(_section_title("PROJECT LAYERS"))
 	column.add_child(_asset_button("[CAM]  main_camera", "Camera2D • 1280 × 720", CYAN))
 	column.add_child(_asset_button("[AUD]  audio_track", "Audio • empty route", MUTED))
@@ -386,6 +414,53 @@ func _button(text: String, primary: bool) -> Button:
 	button.add_theme_stylebox_override("hover", _style(Color("203454"), CYAN, 6))
 	button.add_theme_stylebox_override("pressed", _style(Color("0f1a2b"), CYAN, 6))
 	return button
+
+func _spin_box(minimum: int, maximum: int, value: int) -> SpinBox:
+	var spin := SpinBox.new()
+	spin.min_value = minimum
+	spin.max_value = maximum
+	spin.value = value
+	spin.step = 1.0
+	spin.custom_minimum_size.x = 44.0
+	spin.custom_minimum_size.y = 30.0
+	return spin
+
+func _refresh_media_bin() -> void:
+	if media_bin == null:
+		return
+	for child in media_bin.get_children():
+		child.queue_free()
+	for asset_variant in project_document.get("assets", []):
+		var asset: Dictionary = asset_variant
+		var kind := str(asset.get("kind", "image"))
+		var accent := CYAN if kind.contains("image") or kind.contains("sprite") else (PURPLE if kind.contains("scene") else ORANGE)
+		var button := _asset_button("[" + kind.to_upper() + "]  " + str(asset.get("name", "asset")), "%s • %s" % [str(asset.get("source_name", "local")), _clip_summary(asset)], accent)
+		button.pressed.connect(func() -> void: _select_asset(str(asset.get("id", ""))))
+		media_bin.add_child(button)
+
+func _clip_summary(asset: Dictionary) -> String:
+	var clips: Array = asset.get("clips", [])
+	return "%d-frame clip" % clips[0].get("frames", []).size() if not clips.is_empty() else "no clip"
+
+func _select_asset(asset_id: String) -> void:
+	selected_asset_id = asset_id
+	var asset := asset_pipeline.find_asset(project_document, asset_id)
+	if asset.is_empty():
+		return
+	status_label.text = "Selected asset • %s • %s" % [asset["name"], _clip_summary(asset)]
+
+func _slice_selected_asset() -> void:
+	if selected_asset_id.is_empty():
+		status_label.text = "Select a sprite sheet in the media bin first"
+		return
+	for index in project_document["assets"].size():
+		var asset: Dictionary = project_document["assets"][index]
+		if str(asset.get("id", "")) == selected_asset_id:
+			project_document["assets"][index] = asset_pipeline.slice_sprite_sheet(asset, int(slice_columns.value), int(slice_rows.value), "custom", int(slice_fps.value))
+			_refresh_media_bin()
+			status_label.text = "Sprite clip ready • %d×%d at %d FPS" % [slice_columns.value, slice_rows.value, slice_fps.value]
+			_record_snapshot()
+			return
 
 func _asset_button(title: String, subtitle: String, accent: Color) -> Button:
 	var button := Button.new()
@@ -590,7 +665,27 @@ func _default_code() -> String:
 	return "# AnimForge local code draft\n# No remote generation or image API is used.\n\nextends Node2D\n\nfunc animate_scene() -> void:\n\t$Object.play(\"walk\")\n\tcreate_tween().tween_property($Object, \"position:x\", 860.0, 4.0)\n\t# Add SVG, shader, particle or camera code here."
 
 func _on_import_pressed() -> void:
-	status_label.text = "Import hook ready • connect Android picker for local media"
+	if asset_file_dialog == null:
+		asset_file_dialog = FileDialog.new()
+		asset_file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILES
+		asset_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
+		asset_file_dialog.filters = PackedStringArray(["*.png, *.jpg, *.jpeg, *.webp, *.svg ; 2D image and sprite sheet"])
+		asset_file_dialog.files_selected.connect(_on_files_selected)
+		add_child(asset_file_dialog)
+	asset_file_dialog.popup_centered_ratio(0.8)
+	status_label.text = "Choose PNG, JPG, WebP, SVG, or a sprite sheet"
+
+func _on_files_selected(paths: PackedStringArray) -> void:
+	var imported := 0
+	for path in paths:
+		var imported_asset := asset_pipeline.import_asset(path)
+		if not bool(imported_asset["ok"]):
+			continue
+		project_document["assets"].append(imported_asset["asset"])
+		imported += 1
+	_refresh_media_bin()
+	_record_snapshot()
+	status_label.text = "%d asset(s) added to media bin • paths stored relatively" % imported
 
 func _on_save_pressed() -> void:
 	_sync_document_from_editor()

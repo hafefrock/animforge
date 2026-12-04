@@ -1,6 +1,7 @@
 extends Node
 
 const ProjectType := preload("res://scripts/animforge_project.gd")
+const AssetPipelineType := preload("res://scripts/animforge_asset_pipeline.gd")
 
 var _failures := PackedStringArray()
 var _checks := 0
@@ -11,6 +12,7 @@ func _ready() -> void:
 func _run() -> void:
 	_test_project_identity()
 	_test_project_format()
+	_test_asset_pipeline()
 	await _test_editor_scene()
 	if _failures.is_empty():
 		print("[animforge-tests] PASS: %d checks" % _checks)
@@ -43,6 +45,23 @@ func _test_project_format() -> void:
 	var invalid := document.duplicate(true)
 	(invalid["assets"] as Array)[0]["path"] = "/absolute/device/path.png"
 	_check(not bool(model.validate_document(invalid)["ok"]), "absolute asset paths must be rejected")
+
+func _test_asset_pipeline() -> void:
+	var pipeline: AnimForgeAssetPipeline = AssetPipelineType.new()
+	_check(pipeline.is_supported("hero.png"), "PNG must be supported")
+	_check(pipeline.is_supported("hero.svg"), "SVG must be supported")
+	_check(not pipeline.is_supported("hero.exe"), "unsupported files must be rejected")
+	var asset := pipeline.create_asset("hero_sheet.png")
+	asset["width"] = 256
+	asset["height"] = 64
+	var sliced := pipeline.slice_sprite_sheet(asset, 4, 1, "walk", 8)
+	_check((sliced["clips"] as Array).size() == 1, "sprite slicing must create a clip")
+	_check((sliced["clips"][0]["frames"] as Array).size() == 4, "4-column sheet must create four frames")
+	_check(int(sliced["clips"][0]["fps"]) == 8, "sprite clip must preserve FPS")
+	var relinked := pipeline.relink_asset(sliced, "renamed_sheet.png")
+	_check(str(relinked["path"]) == "assets/renamed_sheet.png", "relink must keep asset paths relative")
+	var procedural := pipeline.make_procedural_sheet("grid", 2, 2, 12)
+	_check(str(procedural["license"]).contains("procedural"), "procedural sheet must include license metadata")
 
 func _test_editor_scene() -> void:
 	var packed: PackedScene = load("res://scenes/main.tscn")
