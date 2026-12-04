@@ -39,6 +39,9 @@ var undo_button: Button
 var redo_button: Button
 var project_model: AnimForgeProject
 var project_document: Dictionary
+var undo_stack: Array = []
+var redo_stack: Array = []
+var restoring_snapshot := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -46,6 +49,7 @@ func _ready() -> void:
 	project_model = ProjectType.new()
 	project_document = project_model.new_document()
 	_build_editor()
+	_record_snapshot()
 	queue_redraw()
 
 func _draw() -> void:
@@ -119,10 +123,10 @@ func _build_workspace_bar() -> Control:
 		mobile_tabs.add_child(tab_button)
 	row.add_child(mobile_tabs)
 	undo_button = _button("Undo", false)
-	undo_button.pressed.connect(func() -> void: status_label.text = "Undo ready • snapshot history is next")
+	undo_button.pressed.connect(_on_undo_pressed)
 	row.add_child(undo_button)
 	redo_button = _button("Redo", false)
-	redo_button.pressed.connect(func() -> void: status_label.text = "Redo ready • snapshot history is next")
+	redo_button.pressed.connect(_on_redo_pressed)
 	row.add_child(redo_button)
 	return bar
 
@@ -165,6 +169,12 @@ func _build_topbar() -> Control:
 	badge.add_theme_color_override("font_color", PURPLE)
 	badge.add_theme_stylebox_override("normal", _style(Color(PURPLE, 0.1), Color(PURPLE, 0.5), 6))
 	row.add_child(badge)
+	var new_button := _button("New", false)
+	new_button.pressed.connect(_on_new_project)
+	row.add_child(new_button)
+	var open_button := _button("Open", false)
+	open_button.pressed.connect(_on_open_project)
+	row.add_child(open_button)
 	var import_button := _button("Import", false)
 	import_button.pressed.connect(_on_import_pressed)
 	row.add_child(import_button)
@@ -443,8 +453,95 @@ func _format_time(value: float) -> String:
 	var hundredths := int(round((value - float(seconds)) * 100.0))
 	return "%02d:%02d.%02d" % [seconds / 60, seconds % 60, hundredths]
 
+func _sync_document_from_editor() -> void:
+	if project_document.is_empty() or timeline == null:
+		return
+	var tracks: Array = project_document["tracks"]
+	for track_variant in tracks:
+		var track: Dictionary = track_variant
+		track["keyframes"] = []
+		var track_name := str(track["name"])
+		if timeline.extra_keys.has(track_name):
+			for key_time in timeline.extra_keys[track_name]:
+				(track["keyframes"] as Array).append({"time": float(key_time), "properties": {}})
+
+func _apply_document(document: Dictionary) -> bool:
+	var validation := project_model.validate_document(document)
+	if not bool(validation["ok"]):
+		status_label.text = "Project rejected • %s" % validation["error"]
+		return false
+	restoring_snapshot = true
+	project_document = document.duplicate(true)
+	var metadata: Dictionary = project_document["project"]
+	stage.duration = float(metadata["duration"])
+	timeline.duration = float(metadata["duration"])
+	timeline.extra_keys.clear()
+	for track_variant in project_document["tracks"]:
+		var track: Dictionary = track_variant
+		var restored: Array = []
+		for keyframe_variant in track["keyframes"]:
+			var keyframe: Dictionary = keyframe_variant
+			restored.append(float(keyframe["time"]))
+		if not restored.is_empty():
+			timeline.extra_keys[str(track["name"])] = restored
+	timeline.queue_redraw()
+	restoring_snapshot = false
+	return true
+
+func _record_snapshot() -> void:
+	if restoring_snapshot:
+		return
+	_sync_document_from_editor()
+	undo_stack.append(project_document.duplicate(true))
+	if undo_stack.size() > 30:
+		undo_stack.pop_front()
+	redo_stack.clear()
+	if undo_button != null:
+		undo_button.disabled = undo_stack.size() <= 1
+	if redo_button != null:
+		redo_button.disabled = redo_stack.is_empty()
+
+func _on_undo_pressed() -> void:
+	if undo_stack.size() <= 1:
+		return
+	redo_stack.append(undo_stack.pop_back())
+	_apply_document(undo_stack.back().duplicate(true))
+	status_label.text = "Undo applied • project snapshot restored"
+	undo_button.disabled = undo_stack.size() <= 1
+	redo_button.disabled = false
+
+func _on_redo_pressed() -> void:
+	if redo_stack.is_empty():
+		return
+	var snapshot: Dictionary = redo_stack.pop_back()
+	undo_stack.append(snapshot.duplicate(true))
+	_apply_document(snapshot.duplicate(true))
+	status_label.text = "Redo applied • project snapshot restored"
+	undo_button.disabled = false
+	redo_button.disabled = redo_stack.is_empty()
+
+func _on_new_project() -> void:
+	project_document = project_model.new_document()
+	_apply_document(project_document)
+	undo_stack.clear()
+	redo_stack.clear()
+	_record_snapshot()
+	status_label.text = "New project created • empty canvas ready"
+
+func _on_open_project() -> void:
+	var result := project_model.load_document(AnimForgeProject.AUTOSAVE_PATH)
+	if not bool(result["ok"]):
+		status_label.text = "Open unavailable • %s" % result["error"]
+		return
+	if _apply_document(result["document"]):
+		undo_stack.clear()
+		redo_stack.clear()
+		_record_snapshot()
+		status_label.text = "Autosaved project opened • timeline restored"
+
 func _on_add_keyframe() -> void:
 	timeline.add_keyframe("object / walk")
+	_record_snapshot()
 	status_label.text = "Keyframe added at %s • manual edit applied" % _format_time(timeline.playhead)
 
 func _on_keyframe_added(track_name: String, value: float) -> void:
@@ -459,6 +556,7 @@ func _on_generate_code() -> void:
 
 func _on_apply_code() -> void:
 	timeline.add_keyframe("camera")
+	_record_snapshot()
 	status_label.text = "Draft applied • camera keyframe added at %s" % _format_time(timeline.playhead)
 
 func _generate_code_for(prompt: String) -> String:
@@ -495,6 +593,7 @@ func _on_import_pressed() -> void:
 	status_label.text = "Import hook ready • connect Android picker for local media"
 
 func _on_save_pressed() -> void:
+	_sync_document_from_editor()
 	var result := project_model.autosave(project_document)
 	status_label.text = "Project snapshot autosaved locally" if bool(result["ok"]) else "Autosave failed • %s" % result["error"]
 
