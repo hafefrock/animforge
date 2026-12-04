@@ -2,6 +2,7 @@ extends Control
 
 const StageType := preload("res://scripts/animforge_stage.gd")
 const TimelineType := preload("res://scripts/animforge_timeline.gd")
+const ProjectType := preload("res://scripts/animforge_project.gd")
 
 const BG := Color("080d17")
 const PANEL := Color("10192a")
@@ -36,10 +37,14 @@ var project_meta: Label
 var aspect_ratio: OptionButton
 var undo_button: Button
 var redo_button: Button
+var project_model: AnimForgeProject
+var project_document: Dictionary
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	set_process(true)
+	project_model = ProjectType.new()
+	project_document = project_model.new_document()
 	_build_editor()
 	queue_redraw()
 
@@ -490,7 +495,8 @@ func _on_import_pressed() -> void:
 	status_label.text = "Import hook ready • connect Android picker for local media"
 
 func _on_save_pressed() -> void:
-	status_label.text = "Scene draft saved in memory • project JSON adapter is next"
+	var result := project_model.autosave(project_document)
+	status_label.text = "Project snapshot autosaved locally" if bool(result["ok"]) else "Autosave failed • %s" % result["error"]
 
 func _on_export_pressed() -> void:
 	status_label.text = "Render queue ready • MP4/MediaCodec adapter is the next milestone"

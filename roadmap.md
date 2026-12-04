@@ -109,7 +109,7 @@ Hasil implementasi:
 
 ## Tahap 2 — Format Project dan Scene JSON
 
-**Status: BELUM DIMULAI**
+**Status: SEBAGIAN — fondasi format dan persistence dasar selesai**
 
 Tujuan: membuat format data yang menjadi penghubung antara editor manual, AI, Godot, dan renderer.
 
@@ -149,6 +149,16 @@ Kriteria selesai:
 - Invalid JSON tidak dapat merusak scene aktif.
 - Undo/redo dapat bekerja berbasis snapshot atau operation log.
 - AI dapat membaca dan mengubah sebagian project tanpa menimpa bagian lain.
+
+Hasil implementasi tahap ini:
+
+- `scripts/animforge_project.gd` menyediakan format version 1 dengan metadata project, asset reference relatif, track, keyframe, marker, dan tipe layer dasar.
+- Validator menolak struktur wajib yang hilang, ukuran/fps/durasi tidak valid, serta path asset absolut.
+- Loader, saver, migrasi dasar, dan autosave ke `user://animforge_autosave.json` sudah tersedia sebagai API internal.
+- Editor membuat dokumen project aktif saat boot; tombol Save melakukan autosave snapshot lokal tanpa menambahkan workflow Open/New besar.
+- Test round-trip JSON dan validasi schema berhasil; source check, pack check, dan test suite lulus.
+
+Batasan yang sengaja ditunda: UI Open/New Project, pemetaan penuh timeline ke document, snapshot undo/redo, serta adapter AI ke perubahan JSON.
 
 ---
 

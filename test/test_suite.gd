@@ -1,5 +1,7 @@
 extends Node
 
+const ProjectType := preload("res://scripts/animforge_project.gd")
+
 var _failures := PackedStringArray()
 var _checks := 0
 
@@ -8,6 +10,7 @@ func _ready() -> void:
 
 func _run() -> void:
 	_test_project_identity()
+	_test_project_format()
 	await _test_editor_scene()
 	if _failures.is_empty():
 		print("[animforge-tests] PASS: %d checks" % _checks)
@@ -23,6 +26,23 @@ func _test_project_identity() -> void:
 	_check(ProjectSettings.get_setting("application/run/main_scene") == "res://scenes/main.tscn", "main scene must point to the editor")
 	_check(ProjectSettings.get_setting("display/window/stretch/aspect") == "expand", "editor viewport must fill portrait and desktop surfaces")
 	_check(not bool(ProjectSettings.get_setting("application/boot_splash/show_image")), "generic image splash must be disabled")
+
+func _test_project_format() -> void:
+	var model: AnimForgeProject = ProjectType.new()
+	var document := model.new_document()
+	var valid := model.validate_document(document)
+	_check(bool(valid["ok"]), "default project document must validate")
+	_check(int(document["format_version"]) == 1, "project format version must be one")
+	_check((document["tracks"] as Array).size() == 4, "default project must contain four tracks")
+	(document["assets"] as Array).append({"id": "sprite_01", "kind": "image", "path": "assets/sprite.png"})
+	var save_result := model.save_document("user://animforge_test_project.json", document)
+	_check(bool(save_result["ok"]), "valid project must save")
+	var loaded := model.load_document("user://animforge_test_project.json")
+	_check(bool(loaded["ok"]), "saved project must load")
+	_check((loaded["document"]["assets"] as Array).size() == 1, "round-trip must preserve assets")
+	var invalid := document.duplicate(true)
+	(invalid["assets"] as Array)[0]["path"] = "/absolute/device/path.png"
+	_check(not bool(model.validate_document(invalid)["ok"]), "absolute asset paths must be rejected")
 
 func _test_editor_scene() -> void:
 	var packed: PackedScene = load("res://scenes/main.tscn")
